@@ -1,6 +1,6 @@
 # ADR 001: n8n sai do caminho da requisição
 
-- **Status:** Proposta (aguarda aprovação do responsável)
+- **Status:** Aceita em 14/12/2026
 - **Data:** 2026-12-14
 - **Decisor:** Gomes
 

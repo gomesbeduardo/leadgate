@@ -1,6 +1,6 @@
 # 008-1 — Classificação dinâmica: base de conhecimento e regras de decisão
 
-**Status:** rascunho, aguardando aprovação do responsável.
+**Status:** Aprovada em 14/12/2026 pelo responsável.
 **Partes:** esta é a 1ª de 2, com a base de conhecimento, a extração, as regras de decisão, os critérios das regras e as perguntas abertas. A [008-2](008-2-pipeline-e-avaliacao.md) traz o turno sem n8n, falhas, eventos, avaliação e todos os testes de aceite. Leia nesta ordem.
 **Pedido** (responsável): "Preciso melhorar a acurácia e afins também. Pesquisa melhores formas pra isso analisando como é feito hoje. Posso refazer praticamente tudo." / "Pesquisa melhor sobre todo o mundo da climatização e vamos pensar em como classificar cada lead, deve ser mais dinâmico e menos hardcoded, mesmo sabendo que a IA é probabilística, sinto que dá pra achar um bom meio termo, talvez até ter um RAG para apoio da IA..." / Sobre pedido que a empresa não atende: "não atendemos mas geralmente repassamos para contatos que saibam/fazem, nunca deixamos ninguém no vácuo total. Só em casos muito extremos, mas sempre tentamos repassar para conhecidos ou afins." / Sobre residencial: "Depende do serviço, escala e ROI do serviço." / Sobre o n8n: "Analisa se faz sentido ter o n8n ainda ou se migra para código. Sinto que n8n é atraso e pode ser retirado, explicando o motivo de sair." / "Haiku deve ser low."
 **Issues:** fecha #4 (cidade comparada sem fronteira de palavra), #5 (segmento de pedido fora do catálogo), #7 (cidade de transcrição ruim sem confirmação) e #10 (segmento nulo em a05 e a06). A #8 (histórico acima de 8000 caracteres vira entrada inválida) entra na 008-2. A #37 (sonda da avaliação não prova que o n8n responde) perde o objeto com o n8n fora do caminho. Ficam fora a #11 (tom) e a #38.
@@ -106,7 +106,7 @@ Lista inicial completa, além dos exemplos acima:
 - Equipamentos: `split`, `multi_split`, `cassete`, `piso_teto`, `vrf`, `chiller`, `camara_fria`, `exaustor`.
 - Sinais, todos com peso provisório: `cheiro_queimado` 5, `faisca` 5, `vazamento_gas` 5 (gás ou fluido refrigerante), `agua_perto_eletrica` 5, `operacao_critica_parada` 5, `pessoa_vulneravel_calor` 3 (idoso, bebê ou doente no calor), `equipamento_parado` 2, `planejamento` 0 (orçamento, obra, comparação de propostas). A convenção de prioridade por impacto e urgência do ITIL serviu de referência; é material de fornecedor, não norma.
 - Região: as 16 cidades de hoje, com a UF de hoje, e `ufs_atendidas` RS e SC (006-5).
-- Recusa extrema: `pedido_ilegal` (`responder_e_encerrar`) e `abuso` (ofensa ou ameaça; `ignorar`), provisórios (P4).
+- Recusa extrema: `pedido_ilegal` (`responder_e_encerrar`) e `abuso` (ofensa ou ameaça; `ignorar`), decididos (P4).
 
 ### R2. Saída da extração (1ª chamada ao modelo)
 
@@ -184,7 +184,7 @@ Com os valores provisórios:
 
 ### R6. Cidade (código)
 
-Fontes: `regiao.cidades` (atendidas, com apelidos) e `config/municipios.json`, a lista oficial do IBGE baixada uma vez e versionada, com a URL e a data do download no próprio arquivo (https://servicodados.ibge.gov.br/api/v1/localidades/estados/SC/municipios). Nenhuma chamada ao IBGE em tempo de execução. A lista cobre SC; incluir RS está pendente (P5).
+Fontes: `regiao.cidades` (atendidas, com apelidos) e `config/municipios.json`, a lista oficial do IBGE baixada uma vez e versionada, com a URL e a data do download no próprio arquivo (https://servicodados.ibge.gov.br/api/v1/localidades/estados/SC/municipios). Nenhuma chamada ao IBGE em tempo de execução. A lista cobre SC e RS (P5, provisório até o dono da CentralEng confirmar); a URL do RS é a mesma, com `RS` no lugar de `SC`.
 
 - Normalização: a da R3, com hífen virando espaço e o sufixo de UF ("-SC", "/SC", ", SC") separado como hoje.
 - Distância de edição (Levenshtein) sobre o nome normalizado inteiro. Limite: 1 para nome de até 5 letras, 2 para os demais.
@@ -229,7 +229,7 @@ Ações: `perguntar`, `encaminhar_vendas`, `encaminhar_indicacao` (nova), `encam
 
 | # | Condição | Ação |
 |---|---|---|
-| 1 | recusa extrema válida (R3) | a `acao` da entrada da base; sem pedir contato, sem evento. Pendente (P4) |
+| 1 | recusa extrema válida (R3) | a `acao` da entrada da base; sem pedir contato, sem evento |
 | 2 | `desvios ≥ 1` ou `vagos ≥ 1` | as saídas da 006 sem mudança (006-1 R3, 006-3 RE6, RE8 e RE10), com o `qualificado` da R7 |
 | 3 | `uf` fora de `ufs_atendidas` | `responder_e_encerrar` (006-5 RE11, sem mudança) |
 | 4 | `pede_humano` | com contato real, `encaminhar_humano`; sem contato e `pergunta_contato` não coberta, `perguntar` (contato); coberta, `responder_e_encerrar` citando `empresa.contato` (006-3 RE9) |
@@ -284,7 +284,7 @@ Os testes (T) estão na 008-2.
 - **C6.** Dados elegibilidade, cidade e contato, então `qualificado` e `ressalvas` são os da R7 (T8).
 - **C7.** Dado lead `nao_atendido`: sem contato, a ação é `perguntar` e a pergunta pede nome e telefone ou e-mail; com contato real, `encaminhar_indicacao` com `qualificado = false`; com `pergunta_contato` coberta e sem contato, `responder_e_encerrar` citando `empresa.contato`. Em nenhum dos três a cidade ou a lista curta é perguntada (T9, T28).
 - **C8.** Dada qualquer extração, então a ação é a da primeira linha da R8 que casa, e a pergunta é a do primeiro item pendente da R9 (T10, T11).
-- **C9.** Dada recusa extrema válida, então a ação é a da entrada da base, sem pedido de contato e sem evento. Pendente (P4) (T12).
+- **C9.** Dada recusa extrema válida, então a ação é a da entrada da base, sem pedido de contato e sem evento (T12).
 
 ## Fora do escopo
 
@@ -303,17 +303,22 @@ Os testes (T) estão na 008-2.
 - **Confirmado (responsável):** D1 a D9; indicação em vez de recusa; residencial por serviço e escala; exemplo "um split no quarto não, casa com 5 ou mais unidades ou VRF sim" como valor provisório.
 - **Confirmado (código e docs):** os 4 serviços, os 3 segmentos e as 16 cidades de `config/empresa.json`; `includes` na conferência de cidade e distância de até 2 em `src/validacao/contrato.ts`; contagem do teto em `contrato.ts`; regras 006-3 RE1, RE2, RE6 a RE9, 006-5 RE11 e 006-6 RE12 nas specs aprovadas.
 - **Inferido:** S1, a base é a única fonte e as quatro chaves saem de `empresa.json` (R1). S2, `confianca` deixa de existir, e com ela a tabela "confiança contra o limiar" (R2). S3, escala não informada depois de uma pergunta segue a vendas com ressalva, na linha da 006-3 ("na dúvida, a decisão é de vendas") (R5). S4, nome e telefone são pedidos na mesma pergunta (R9). S5, `segmento` é extraído também em pedido `fora_escopo`, o que muda o gabarito de r05 (R2). S6, a correspondência parcial por conectivo pede confirmação mesmo com falso positivo (R6). S7, os pesos somam e sinal repetido conta uma vez (R4). S8, o chat encerra a conversa em `encaminhar_indicacao` como em `encaminhar_vendas` (008-2 R10). S9, a validação sintética é dividida em 21 casos de desenvolvimento e 21 reservados, por posição na ordem de `id` (008-2 R14).
-- **Pendente:** P1 a P8 abaixo. C9 depende de P4; T26 da 008-2, de P6; o piso de C17, de P8.
+- **Decidido (P4):** a recusa extrema vale para abuso, pedido ilegal e fora de RS e SC (§ Respostas do responsável). C9 e T12 estão liberados.
+- **Provisório até o dono da CentralEng confirmar:** P1, P2, P3, P5, P6, P7 e P8 (§ Respostas do responsável). T26 da 008-2 depende de P6; o piso de C17, de P8.
+
+## Respostas do responsável (14/12/2026)
+
+Respondida em 14/12/2026: adota a recomendação como valor provisório; o dono da CentralEng confirma depois. Vale para P1, P2, P3, P5, P6, P7 e P8. O valor provisório permite rodar a demonstração; a confirmação do dono pode mudar valores da base (§ R1), e o esperado dos testes é recalculado pelas R4 e R5 antes da rodada.
+
+- **P1. Quais serviços da lista a CentralEng faz?** Exemplo: "a câmara fria do meu mercado parou". Resposta (provisória): os 4 de hoje e `higienizacao` são atendidos; `refrigeracao_comercial`, `chiller` e `exaustao_ventilacao` não são, e o lead ouve que a empresa não faz e recebe indicação.
+- **P2. Qual a escala mínima do residencial, por serviço?** Exemplo: casa com 3 splits pedindo manutenção. Resposta (provisória): 5 unidades ou VRF, igual para todo serviço; ajuste por serviço depois da confirmação do dono.
+- **P3. Pesos e faixas de urgência.** Exemplo: "minha mãe idosa está sem ar" (3 pontos) sai `media`; junto de "o aparelho parou" (5 pontos) sai `alta`. Resposta (provisória): ficam os pesos da R1 e as faixas 5 e 2.
+- **P4. Quais são os casos extremos de recusa sem indicação?** Decidida (não provisória): abuso ou insulto recebe silêncio; pedido ilegal, como laudo sem vistoria, recebe uma frase educada e encerra; fora de RS e SC encerra como hoje (006-5 RE11). Spam e assunto aleatório seguem com silêncio pela 006. Nenhum outro caso entra.
+- **P5. A lista do IBGE inclui o RS?** Exemplo: "santa cruz do sull" só é corrigida para Santa Cruz do Sul se a lista do RS estiver no repositório. Resposta (provisória): sim, baixar SC e RS.
+- **P6. Cidade de SC ou RS fora da lista atendida vai para vendas com ressalva ou para indicação?** Exemplo: VRF num prédio comercial em Joinville. Resposta (provisória): vendas decide, com a ressalva `fora_regiao` (006-3 RE1).
+- **P7. Condomínio é comercial ou residencial?** Exemplo: "PMOC para as áreas comuns do condomínio". Resposta (provisória): comercial, por ser uso coletivo (Lei 13.589/2018).
+- **P8. Há piso numérico de acerto para aceitar a entrega?** Exemplo: `urgencia` sai 17 de 21 nos reservados. Resposta (provisória): sem piso nos reservados, que são publicados como medidos; no desenvolvimento, nenhum campo cai em relação ao "antes" medido com o gabarito novo (008-2 R14).
 
 ## Perguntas abertas
 
-Todos os valores provisórios permitem rodar a demonstração; cada pergunta diz o que muda.
-
-- **P1. Quais serviços da lista a CentralEng faz?** Exemplo: "a câmara fria do meu mercado parou". Com o valor provisório, o lead ouve que a empresa não faz e recebe indicação. Recomendação: confirmar os 4 de hoje e `higienizacao` como atendidos e `refrigeracao_comercial`, `chiller` e `exaustao_ventilacao` como não atendidos.
-- **P2. Qual a escala mínima do residencial, por serviço?** Exemplo: casa com 3 splits pedindo manutenção. Com o valor provisório (5 unidades ou VRF, igual para todo serviço), recebe indicação. Recomendação: manter 5 unidades ou VRF para a demonstração e ajustar por serviço depois.
-- **P3. Pesos e faixas de urgência.** Exemplo: "minha mãe idosa está sem ar" (3 pontos) sai `media`; junto de "o aparelho parou" (5 pontos) sai `alta`. Recomendação: manter os pesos da R1 e as faixas 5 e 2.
-- **P4. Quais são os casos extremos de recusa sem indicação?** Candidatos: ofensa ou ameaça (provisório: silêncio), pedido ilegal como laudo sem vistoria (provisório: uma frase e encerra), e fora de RS e SC, que já encerra pela 006-5. Spam e assunto aleatório já recebem silêncio pela 006. Recomendação: aprovar esses três e nenhum outro.
-- **P5. A lista do IBGE inclui o RS?** Exemplo: "santa cruz do sull" só é corrigida para Santa Cruz do Sul se a lista do RS estiver no repositório. Recomendação: sim, baixar SC e RS, porque metade da área atendida fica no RS.
-- **P6. Cidade de SC ou RS fora da lista atendida vai para vendas com ressalva ou para indicação?** Exemplo: VRF num prédio comercial em Joinville. Esta spec mantém a 006-3 RE1 (vendas decide, com a ressalva `fora_regiao`). Recomendação: manter.
-- **P7. Condomínio é comercial ou residencial?** Exemplo: "PMOC para as áreas comuns do condomínio". Provisório: comercial, por ser uso coletivo (Lei 13.589/2018). Recomendação: manter.
-- **P8. Há piso numérico de acerto para aceitar a entrega?** Exemplo: `urgencia` sai 17 de 21 nos reservados. A 007 usou 12 de 14 por campo, em outro conjunto e outro gabarito. Recomendação: sem piso nos reservados, que são publicados como medidos; no desenvolvimento, exigir só que nenhum campo caia em relação ao "antes" medido com o gabarito novo (008-2 R14).
+Nenhuma. As confirmações do dono da CentralEng sobre P1 a P3 e P5 a P8 estão registradas acima como valores provisórios.
